@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Простой Планировщик</title>
+    <!-- Vuetify CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/vuetify@3/dist/vuetify.min.css" rel="stylesheet">
+    <!-- Material Design Icons -->
+    <link href="https://cdn.jsdelivr.net/npm/@mdi/font@7.x/css/materialdesignicons.min.css" rel="stylesheet">
+    <!-- Vue 3 -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <!-- Vuetify JS -->
+    <script src="https://cdn.jsdelivr.net/npm/vuetify@3/dist/vuetify.min.js"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+        .task-card {
+            transition: all 0.3s;
+            border-left: 4px solid;
+        }
+        .task-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+        }
+        .completed {
+            opacity: 0.7;
+            background-color: #f5f5f5 !important;
+        }
+        .completed .task-title {
+            text-decoration: line-through;
+            color: #888;
+        }
+        .priority-high { border-left-color: #ff5252; }
+        .priority-medium { border-left-color: #ffb74d; }
+        .priority-low { border-left-color: #4caf50; }
+        .stats-card {
+            border-radius: 12px;
+            overflow: hidden;
+        }
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+        }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <v-app>
+            <!-- Шапка -->
+            <v-app-bar color="white" elevation="2">
+                <v-app-bar-title class="d-flex align-center">
+                    <v-icon icon="mdi-checkbox-marked-circle" color="primary" class="mr-3"></v-icon>
+                    <span class="text-h6 font-weight-bold text-primary">Мой Планировщик</span>
+                </v-app-bar-title>
+                
+                <v-btn icon @click="showDialog = true" color="primary">
+                    <v-icon>mdi-plus</v-icon>
+                </v-btn>
+            </v-app-bar>
+
+            <!-- Основное содержимое -->
+            <v-main>
+                <v-container class="py-6">
+                    <!-- Статистика -->
+                    <v-row class="mb-6">
+                        <v-col cols="12" sm="4">
+                            <v-card class="stats-card" color="blue" variant="flat">
+                                <v-card-text class="text-center">
+                                    <div class="text-h4 text-white">{{ tasks.length }}</div>
+                                    <div class="text-white text-caption">Всего задач</div>
+                                </v-card-text>
+                            </v-card>
+                        </v-col>
+                        
+                        <v-col cols="12" sm="4">
+                            <v-card class="stats-card" color="green" variant="flat">
+                                <v-card-text class="text-center">
+                                    <div class="text-h4 text-white">{{ completedCount }}</div>
+                                    <div class="text-white text-caption">Выполнено</div>
+                                </v-card-text>
+                            </v-card>
+                        </v-col>
+                        
+                        <v-col cols="12" sm="4">
+                            <v-card class="stats-card" color="orange" variant="flat">
+                                <v-card-text class="text-center">
+                                    <div class="text-h4 text-white">{{ activeCount }}</div>
+                                    <div class="text-white text-caption">Активные</div>
+                                </v-card-text>
+                            </v-card>
+                        </v-col>
+                    </v-row>
+
+                    <!-- Поиск -->
+                    <v-card class="mb-6" elevation="3">
+                        <v-card-text>
+                            <v-text-field
+                                v-model="search"
+                                label="Поиск задач..."
+                                prepend-inner-icon="mdi-magnify"
+                                variant="outlined"
+                                hide-details
+                                clearable
+                            ></v-text-field>
+                        </v-card-text>
+                    </v-card>
+
+                    <!-- Фильтры -->
+                    <v-card class="mb-6" elevation="3">
+                        <v-card-text>
+                            <div class="d-flex flex-wrap gap-3">
+                                <v-chip
+                                    :color="filter === 'all' ? 'primary' : 'default'"
+                                    @click="filter = 'all'"
+                                >
+                                    Все ({{ tasks.length }})
+                                </v-chip>
+                                <v-chip
+                                    :color="filter === 'active' ? 'primary' : 'default'"
+                                    @click="filter = 'active'"
+                                >
+                                    Активные ({{ activeCount }})
+                                </v-chip>
+                                <v-chip
+                                    :color="filter === 'completed' ? 'primary' : 'default'"
+                                    @click="filter = 'completed'"
+                                >
+                                    Выполненные ({{ completedCount }})
+                                </v-chip>
+                                <v-chip
+                                    :color="filter === 'high' ? 'primary' : 'default'"
+                                    @click="filter = 'high'"
+                                >
+                                    Высокий приоритет
+                                </v-chip>
+                            </div>
+                        </v-card-text>
+                    </v-card>
+
+                    <!-- Список задач -->
+                    <v-card v-if="filteredTasks.length > 0" elevation="3">
+                        <v-list>
+                            <v-list-item 
+                                v-for="task in filteredTasks" 
+                                :key="task.id"
+                                :class="['task-card', `priority-${task.priority}`, { 'completed': task.completed }]"
+                                @click="toggleTask(task.id)"
+                            >
+                                <template v-slot:prepend>
+                                    <v-checkbox
+                                        :model-value="task.completed"
+                                        @click.stop="toggleTask(task.id)"
+                                        color="success"
+                                        hide-details
+                                    ></v-checkbox>
+                                </template>
+                                
+                                <v-list-item-title class="task-title font-weight-medium mb-1">
+                                    {{ task.title }}
+                                </v-list-item-title>
+                                
+                                <v-list-item-subtitle class="text-caption">
+                                    <div class="d-flex align-center">
+                                        <v-icon size="x-small" class="mr-1">mdi-calendar</v-icon>
+                                        {{ formatDate(task.date) }}
+                                        <v-chip size="x-small" :color="getPriorityColor(task.priority)" class="ml-3">
+                                            {{ getPriorityLabel(task.priority) }}
+                                        </v-chip>
+                                    </div>
+                                </v-list-item-subtitle>
+                                
+                                <template v-slot:append>
+                                    <v-btn
+                                        icon
+                                        size="small"
+                                        @click.stop="editTask(task)"
+                                        variant="text"
+                                        color="primary"
+                                    >
+                                        <v-icon>mdi-pencil</v-icon>
+                                    </v-btn>
+                                    <v-btn
+                                        icon
+                                        size="small"
+                                        @click.stop="deleteTask(task.id)"
+                                        variant="text"
+                                        color="error"
+                                    >
+                                        <v-icon>mdi-delete</v-icon>
+                                    </v-btn>
+                                </template>
+                            </v-list-item>
+                        </v-list>
+                    </v-card>
+
+                    <!-- Состояние "нет задач" -->
+                    <v-card v-else class="empty-state" elevation="3">
+                        <v-card-text>
+                            <v-icon icon="mdi-check-circle-outline" size="64" color="grey" class="mb-4"></v-icon>
+                            <h3 class="text-h5 mb-2">Задач пока нет</h3>
+                            <p class="text-body-1 mb-6">Добавьте свою первую задачу!</p>
+                            <v-btn color="primary" @click="showDialog = true" size="large">
+                                <v-icon start>mdi-plus</v-icon>
+                                Добавить задачу
+                            </v-btn>
+                        </v-card-text>
+                    </v-card>
+                </v-container>
+            </v-main>
+
+            <!-- Диалог добавления/редактирования -->
+            <v-dialog v-model="showDialog" max-width="500">
+                <v-card>
+                    <v-card-title class="d-flex justify-space-between align-center">
+                        <span class="text-h5">{{ editingTask ? 'Редактировать задачу' : 'Новая задача' }}</span>
+                        <v-btn icon @click="closeDialog">
+                            <v-icon>mdi-close</v-icon>
+                        </v-btn>
+                    </v-card-title>
+                    
+                    <v-card-text>
+                        <v-form @submit.prevent="saveTask" ref="form">
+                            <v-text-field
+                                v-model="currentTask.title"
+                                label="Название задачи"
+                                :rules="[v => !!v || 'Введите название задачи']"
+                                variant="outlined"
+                                required
+                                class="mb-4"
+                            ></v-text-field>
+                            
+                            <v-textarea
+                                v-model="currentTask.description"
+                                label="Описание (необязательно)"
+                                variant="outlined"
+                                rows="2"
+                                class="mb-4"
+                            ></v-textarea>
+                            
+                            <v-select
+                                v-model="currentTask.priority"
+                                :items="[
+                                    { title: 'Высокий', value: 'high' },
+                                    { title: 'Средний', value: 'medium' },
+                                    { title: 'Низкий', value: 'low' }
+                                ]"
+                                label="Приоритет"
+                                variant="outlined"
+                                class="mb-4"
+                            ></v-select>
+                            
+                            <v-menu>
+                                <template v-slot:activator="{ props }">
+                                    <v-text-field
+                                        v-model="formattedDate"
+                                        label="Дата выполнения"
+                                        readonly
+                                        v-bind="props"
+                                        variant="outlined"
+                                    ></v-text-field>
+                                </template>
+                                <v-date-picker
+                                    v-model="currentTask.date"
+                                ></v-date-picker>
+                            </v-menu>
+                        </v-form>
+                    </v-card-text>
+                    
+                    <v-card-actions>
+                        <v-spacer></v-spacer>
+                        <v-btn @click="closeDialog" variant="text">Отмена</v-btn>
+                        <v-btn color="primary" @click="saveTask">
+                            {{ editingTask ? 'Сохранить' : 'Добавить' }}
+                        </v-btn>
+                    </v-card-actions>
+                </v-card>
+            </v-dialog>
+
+            <!-- Быстрое добавление -->
+            <v-fab location="bottom end" class="mb-10 mr-4">
+                <v-btn color="primary" @click="showDialog = true" size="large">
+                    <v-icon>mdi-plus</v-icon>
+                </v-btn>
+            </v-fab>
+
+            <!-- Подвал -->
+            <v-footer class="text-center mt-6" color="transparent">
+                <v-container>
+                    <div class="text-body-2 text-white">
+                        Простой планировщик задач • Vuetify 3
+                    </div>
+                </v-container>
+            </v-footer>
+        </v-app>
+    </div>
+
+    <!-- Подключаем наш JS файл -->
+    <script src="app.js"></script>
+</body>
+</html>
